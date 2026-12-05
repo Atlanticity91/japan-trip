@@ -24,7 +24,7 @@ jobs:
           cache: npm
       - run: npm install
       - run: npm ci
-      - run: npm icons
+      - run: npm run icons
       - run: npm run lint
       - run: npm test
       - run: npm run build
