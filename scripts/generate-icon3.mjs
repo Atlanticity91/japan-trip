@@ -1,7 +1,7 @@
 /**
- * Generates the PWA PNG icons for TabiHiroi (旅拾い) with no third-party dependencies.
+ * Generates the PWA PNG icons and favicon.svg for TabiHiroi (旅拾い) with no third-party dependencies.
  *
- * The artwork is drawn at 4x resolution and box-filtered down, which gives
+ * The PNG artwork is drawn at 4x resolution and box-filtered down, which gives
  * clean antialiased edges without needing an image library.
  *
  * Run with: node scripts/generate-icon3.mjs
@@ -15,6 +15,10 @@ const UNITS = 100
 const LAVENDER = [0x97, 0x7d, 0xc4]
 const DARK_LAVENDER = [0x6f, 0x54, 0x9e]
 const WHITE = [0xff, 0xff, 0xff]
+
+const LAVENDER_HEX = '#977dc4'
+const DARK_LAVENDER_HEX = '#6f549e'
+const WHITE_HEX = '#ffffff'
 
 // Vector stroke definitions in normalized [0..1, 0..1] character boxes for 旅拾い
 const VECTOR_GLYPHS = {
@@ -462,6 +466,172 @@ function drawMark(canvas, scale) {
   drawTitleBanner(canvas, scale)
 }
 
+function fmt(value) {
+  return Number(value.toFixed(3))
+}
+
+function svgRoundedRect(x, y, w, h, r, fill) {
+  const radius = Math.min(r, w / 2, h / 2)
+  return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(w)}" height="${fmt(h)}" rx="${fmt(radius)}" fill="${fill}"/>`
+}
+
+function svgCircle(cx, cy, r, fill) {
+  return `<circle cx="${fmt(cx)}" cy="${fmt(cy)}" r="${fmt(r)}" fill="${fill}"/>`
+}
+
+function svgRing(cx, cy, outerR, innerR, fill) {
+  return `<path fill="${fill}" fill-rule="evenodd" d="M ${fmt(cx)} ${fmt(cy - outerR)} A ${fmt(outerR)} ${fmt(outerR)} 0 1 0 ${fmt(cx)} ${fmt(cy + outerR)} A ${fmt(outerR)} ${fmt(outerR)} 0 1 0 ${fmt(cx)} ${fmt(cy - outerR)} Z M ${fmt(cx)} ${fmt(cy - innerR)} A ${fmt(innerR)} ${fmt(innerR)} 0 1 1 ${fmt(cx)} ${fmt(cy + innerR)} A ${fmt(innerR)} ${fmt(innerR)} 0 1 1 ${fmt(cx)} ${fmt(cy - innerR)} Z"/>`
+}
+
+function svgRotatedRect(cx, cy, w, h, angleRad, fill) {
+  const deg = (angleRad * 180) / Math.PI
+  return `<rect x="${fmt(cx - w / 2)}" y="${fmt(cy - h / 2)}" width="${fmt(w)}" height="${fmt(h)}" transform="rotate(${fmt(deg)} ${fmt(cx)} ${fmt(cy)})" fill="${fill}"/>`
+}
+
+function svgVectorGlyph(char, x, y, width, height, strokeWidth, stroke = WHITE_HEX) {
+  const strokes = VECTOR_GLYPHS[char]
+  if (!strokes) return ''
+  const parts = []
+  for (const path of strokes) {
+    const points = path
+      .map(([px, py], idx) => `${idx === 0 ? 'M' : 'L'} ${fmt(x + px * width)} ${fmt(y + py * height)}`)
+      .join(' ')
+    parts.push(
+      `<path d="${points}" fill="none" stroke="${stroke}" stroke-width="${fmt(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    )
+  }
+  return parts.join('')
+}
+
+function renderFaviconSvg({ rounded = true, markScale = 1.12 } = {}) {
+  const tx = (value) => 50 + (value - 50) * markScale
+  const ty = (value) => 50 + (value - 50) * markScale
+  const tr = (value) => value * markScale
+
+  const elements = [
+    svgRoundedRect(0, 0, UNITS, UNITS, rounded ? 22 : 0, LAVENDER_HEX),
+  ]
+
+  const lidX = tx(48.5)
+  const lidY = ty(39.5)
+
+  elements.push(svgRing(lidX, lidY, tr(23.5), tr(18.3), WHITE_HEX))
+  elements.push(svgRing(lidX, lidY, tr(15.2), tr(12.8), WHITE_HEX))
+  elements.push(svgRing(lidX, lidY, tr(9), tr(7.1), WHITE_HEX))
+
+  const boltCount = 16
+  for (let i = 0; i < boltCount; i += 1) {
+    const theta = (i * Math.PI * 2) / boltCount
+    const bx = lidX + Math.cos(theta) * tr(20.9)
+    const by = lidY + Math.sin(theta) * tr(20.9)
+    elements.push(svgCircle(bx, by, tr(1), LAVENDER_HEX))
+  }
+
+  for (let i = 0; i < 12; i += 1) {
+    const theta = (i * Math.PI) / 6
+    const rx = lidX + Math.cos(theta) * tr(12.6)
+    const ry = lidY + Math.sin(theta) * tr(12.6)
+    elements.push(svgRotatedRect(rx, ry, tr(10.6), tr(1.25), theta, WHITE_HEX))
+  }
+
+  elements.push(svgCircle(lidX, lidY, tr(4.7), WHITE_HEX))
+  elements.push(svgCircle(lidX, lidY, tr(2.4), LAVENDER_HEX))
+  elements.push(svgRotatedRect(lidX, lidY, tr(0.95), tr(4.5), 0, LAVENDER_HEX))
+  elements.push(svgRotatedRect(lidX, lidY, tr(4.5), tr(0.95), 0, LAVENDER_HEX))
+
+  const stampX = tx(62)
+  const stampY = ty(52.5)
+  const stampSize = tr(22)
+  const stampAngle = -0.14
+
+  elements.push(
+    svgRotatedRect(stampX, stampY, stampSize + tr(4), stampSize + tr(4), stampAngle, LAVENDER_HEX),
+  )
+  elements.push(svgRotatedRect(stampX, stampY, stampSize, stampSize, stampAngle, WHITE_HEX))
+
+  const notches = 4
+  const cos = Math.cos(stampAngle)
+  const sin = Math.sin(stampAngle)
+  const rotOffset = (lx, ly) => [
+    stampX + lx * cos - ly * sin,
+    stampY + lx * sin + ly * cos,
+  ]
+
+  for (let i = 0; i < notches; i += 1) {
+    const offset = ((i - (notches - 1) / 2) * stampSize) / (notches + 0.4)
+    const edges = [
+      [offset, -stampSize / 2],
+      [offset, stampSize / 2],
+      [-stampSize / 2, offset],
+      [stampSize / 2, offset],
+    ]
+    for (const [ex, ey] of edges) {
+      const [nx, ny] = rotOffset(ex, ey)
+      elements.push(svgCircle(nx, ny, tr(1.12), LAVENDER_HEX))
+    }
+  }
+
+  elements.push(
+    svgRotatedRect(stampX, stampY, stampSize * 0.78, stampSize * 0.78, stampAngle, LAVENDER_HEX),
+  )
+  elements.push(
+    svgRotatedRect(stampX, stampY, stampSize * 0.68, stampSize * 0.68, stampAngle, WHITE_HEX),
+  )
+  elements.push(
+    svgRotatedRect(stampX, stampY, stampSize * 0.56, stampSize * 0.56, stampAngle, LAVENDER_HEX),
+  )
+  elements.push(
+    svgRotatedRect(stampX, stampY, stampSize * 0.48, stampSize * 0.48, stampAngle, WHITE_HEX),
+  )
+
+  const cornerOffset = stampSize * 0.28
+  for (const [cx, cy] of [
+    [-cornerOffset, -cornerOffset],
+    [cornerOffset, -cornerOffset],
+    [-cornerOffset, cornerOffset],
+    [cornerOffset, cornerOffset],
+  ]) {
+    const [px, py] = rotOffset(cx, cy)
+    elements.push(svgCircle(px, py, tr(0.75), LAVENDER_HEX))
+  }
+
+  elements.push(svgCircle(stampX, stampY - tr(0.95), tr(2.95), LAVENDER_HEX))
+  elements.push(svgRotatedRect(stampX, stampY + tr(1.3), tr(6.4), tr(1.2), stampAngle, LAVENDER_HEX))
+
+  const bannerW = tr(54)
+  const bannerH = tr(12.6)
+  const bannerX = tx(50) - bannerW / 2
+  const bannerY = ty(77.5) - bannerH / 2
+
+  elements.push(
+    svgRoundedRect(
+      bannerX - tr(1.5),
+      bannerY - tr(1.5),
+      bannerW + tr(3),
+      bannerH + tr(3),
+      tr(7.6),
+      LAVENDER_HEX,
+    ),
+  )
+  elements.push(svgRoundedRect(bannerX, bannerY, bannerW, bannerH, tr(6.3), DARK_LAVENDER_HEX))
+
+  const chars = ['旅', '拾', 'い']
+  const glyphW = tr(10.5)
+  const glyphH = tr(9)
+  const gap = tr(3.4)
+  const strokeWidth = tr(0.92)
+  const totalW = chars.length * glyphW + (chars.length - 1) * gap
+  let cursorX = tx(50) - totalW / 2
+  const cursorY = bannerY + (bannerH - glyphH) / 2
+
+  for (const ch of chars) {
+    elements.push(svgVectorGlyph(ch, cursorX, cursorY, glyphW, glyphH, strokeWidth, WHITE_HEX))
+    cursorX += glyphW + gap
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${UNITS} ${UNITS}">\n  ${elements.join('\n  ')}\n</svg>\n`
+}
+
 function downsample(canvas, size) {
   const output = new Uint8Array(size * size * 4)
   const factor = canvas.px / size
@@ -516,3 +686,8 @@ for (const target of targets) {
   writeFileSync(target.file, renderIcon(target.size, target))
   console.log(`wrote ${target.file}`)
 }
+
+const faviconPath = 'public/favicon.svg'
+mkdirSync(dirname(faviconPath), { recursive: true })
+writeFileSync(faviconPath, renderFaviconSvg({ rounded: true, markScale: 1.12 }), 'utf8')
+console.log(`wrote ${faviconPath}`)
